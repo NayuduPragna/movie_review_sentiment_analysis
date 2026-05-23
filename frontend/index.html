@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SentimentScope — Movie Review Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --pos: #00e5a0; --neg: #ff4d6d; --accent: #ffe033;
+    --bg: #0d0d14; --card: #13131f; --card2: #1a1a2e;
+    --border: rgba(255,255,255,0.07); --text: #f0eeff;
+    --muted: rgba(240,238,255,0.45);
+    --font-head: 'Syne', sans-serif; --font-body: 'DM Sans', sans-serif;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); min-height: 100vh; overflow-x: hidden; }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 20%, rgba(0,229,160,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 60% at 80% 80%, rgba(255,77,109,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 60% 10%, rgba(255,224,51,0.05) 0%, transparent 50%);
+    pointer-events: none; z-index: 0;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+  header { text-align: center; margin-bottom: 52px; animation: fadeDown 0.7s ease both; }
+  .logo-pill {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--pos), #00b4d8);
+    color: #000; font-family: var(--font-head); font-size: 11px; font-weight: 800;
+    letter-spacing: 2px; text-transform: uppercase; padding: 5px 14px; border-radius: 20px; margin-bottom: 18px;
+  }
+  h1 { font-family: var(--font-head); font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 800; line-height: 1.05; letter-spacing: -1px; margin-bottom: 14px; }
+  h1 span.g1 { color: var(--pos); } h1 span.g2 { color: var(--neg); } h1 span.g3 { color: var(--accent); }
+  header p { color: var(--muted); font-size: 1rem; max-width: 420px; margin: 0 auto; line-height: 1.6; }
+  .input-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px;
+    margin-bottom: 28px; animation: fadeUp 0.7s 0.15s ease both; position: relative; overflow: hidden;
+  }
+  .input-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--pos), #00b4d8, var(--accent), var(--neg));
+  }
+  .input-label { font-size: 0.75rem; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; display: block; }
+  textarea {
+    width: 100%; background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 12px;
+    color: var(--text); font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+    padding: 16px 18px; resize: vertical; min-height: 130px; transition: border-color 0.2s, box-shadow 0.2s; outline: none;
+  }
+  textarea:focus { border-color: rgba(0,229,160,0.4); box-shadow: 0 0 0 3px rgba(0,229,160,0.08); }
+  textarea::placeholder { color: rgba(240,238,255,0.2); }
+  .btn-row { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+  .btn-analyze {
+    flex: 1; min-width: 160px; background: linear-gradient(135deg, var(--pos) 0%, #00b4d8 100%);
+    color: #000; border: none; border-radius: 12px; font-family: var(--font-head); font-size: 1rem;
+    font-weight: 700; padding: 15px 28px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s; letter-spacing: 0.3px;
+  }
+  .btn-analyze:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,229,160,0.25); }
+  .btn-analyze:active { transform: translateY(0); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-clear {
+    background: rgba(255,255,255,0.05); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 12px; font-family: var(--font-body); font-size: 0.9rem; padding: 15px 22px;
+    cursor: pointer; transition: background 0.15s, color 0.15s;
+  }
+  .btn-clear:hover { background: rgba(255,255,255,0.09); color: var(--text); }
+  .result-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px;
+    margin-bottom: 28px; display: none;
+  }
+  .result-card.visible { display: block; animation: fadeUp 0.5s ease both; }
+  .result-top { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  .sentiment-badge {
+    display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 50px;
+    font-family: var(--font-head); font-size: 1.3rem; font-weight: 800; letter-spacing: -0.3px; transition: all 0.4s ease;
+  }
+  .sentiment-badge.positive { background: rgba(0,229,160,0.12); color: var(--pos); border: 1.5px solid rgba(0,229,160,0.3); }
+  .sentiment-badge.negative { background: rgba(255,77,109,0.12); color: var(--neg); border: 1.5px solid rgba(255,77,109,0.3); }
+  .emoji { font-size: 1.6rem; }
+  .conf-block { flex: 1; min-width: 160px; }
+  .conf-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 8px; }
+  .conf-bar-bg { height: 8px; background: rgba(255,255,255,0.06); border-radius: 8px; overflow: hidden; margin-bottom: 6px; }
+  .conf-bar-fill { height: 100%; border-radius: 8px; width: 0%; transition: width 0.9s cubic-bezier(.22,1,.36,1); }
+  .conf-bar-fill.positive { background: linear-gradient(90deg, var(--pos), #00b4d8); }
+  .conf-bar-fill.negative { background: linear-gradient(90deg, var(--neg), #ff8fab); }
+  .conf-pct { font-family: var(--font-head); font-size: 1.5rem; font-weight: 800; }
+  .conf-pct.positive { color: var(--pos); } .conf-pct.negative { color: var(--neg); }
+  .review-echo {
+    background: rgba(255,255,255,0.03); border-left: 3px solid rgba(255,255,255,0.1);
+    border-radius: 0 8px 8px 0; padding: 12px 16px; font-size: 0.92rem; color: var(--muted); line-height: 1.6; font-style: italic;
+  }
+  .error-msg {
+    background: rgba(255,77,109,0.1); border: 1px solid rgba(255,77,109,0.3); border-radius: 12px;
+    padding: 14px 18px; color: var(--neg); font-size: 0.9rem; display: none; margin-bottom: 28px;
+  }
+  .error-msg.visible { display: block; }
+  .chart-card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px; animation: fadeUp 0.7s 0.3s ease both; }
+  .chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+  .chart-title { font-family: var(--font-head); font-size: 1.15rem; font-weight: 800; letter-spacing: -0.3px; }
+  .stats-pills { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat-pill { display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 20px; font-size: 0.82rem; font-weight: 500; }
+  .stat-pill.pos { background: rgba(0,229,160,0.1); color: var(--pos); border: 1px solid rgba(0,229,160,0.2); }
+  .stat-pill.neg { background: rgba(255,77,109,0.1); color: var(--neg); border: 1px solid rgba(255,77,109,0.2); }
+  .stat-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .stat-dot.pos { background: var(--pos); } .stat-dot.neg { background: var(--neg); }
+  .chart-wrap { position: relative; height: 220px; display: flex; align-items: center; justify-content: center; }
+  .chart-empty { text-align: center; color: var(--muted); font-size: 0.9rem; line-height: 1.8; }
+  .chart-empty .big { font-size: 2.5rem; margin-bottom: 8px; display: block; }
+  .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid rgba(0,0,0,0.2); border-top-color: #000; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 8px; }
+  @keyframes fadeDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="g1">Feel</span> the<br><span class="g2">Vibe</span> of any<br><span class="g3">Review.</span></h1>
+    <p>Paste any movie review and instantly know if it's positive or negative — powered by your own ML model.</p>
+  </header>
+
+  <div class="input-card">
+    <label class="input-label" for="review-input">Your movie review</label>
+    <textarea id="review-input" placeholder="e.g. This film was an absolute masterpiece — the performances were incredible and the story kept me on the edge of my seat..."></textarea>
+    <div class="btn-row">
+      <button class="btn-analyze" id="analyze-btn" onclick="analyze()">✦ Analyze Sentiment</button>
+      <button class="btn-clear" onclick="clearAll()">Clear</button>
+    </div>
+  </div>
+
+  <div class="error-msg" id="error-msg"></div>
+
+  <div class="result-card" id="result-card">
+    <div class="result-top">
+      <div class="sentiment-badge" id="sentiment-badge">
+        <span class="emoji" id="result-emoji"></span>
+        <span id="result-label"></span>
+      </div>
+      <div class="conf-block">
+        <div class="conf-label">Confidence score</div>
+        <div class="conf-bar-bg"><div class="conf-bar-fill" id="conf-bar"></div></div>
+        <span class="conf-pct" id="conf-pct"></span>
+      </div>
+    </div>
+    <div class="review-echo" id="review-echo"></div>
+  </div>
+
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">Session Stats</div>
+      <div class="stats-pills">
+        <div class="stat-pill pos"><span class="stat-dot pos"></span><span id="pos-count">0 Positive</span></div>
+        <div class="stat-pill neg"><span class="stat-dot neg"></span><span id="neg-count">0 Negative</span></div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-empty" id="chart-empty"><span class="big">🎬</span>Analyze a review to see your stats appear here</div>
+      <canvas id="myChart" style="display:none; max-height:200px;"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_URL = 'http://localhost:5000/predict';
+  let posCount = 0, negCount = 0, chart = null;
+
+  async function analyze() {
+    const review = document.getElementById('review-input').value.trim();
+    const btn = document.getElementById('analyze-btn');
+    const errEl = document.getElementById('error-msg');
+    if (!review) { showError('Please enter a review before analyzing.'); return; }
+    errEl.classList.remove('visible');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>Analyzing...';
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review })
+      });
+      if (!res.ok) { const err = await res.json(); throw new Error(err.error || 'Server error'); }
+      const data = await res.json();
+      showResult(data, review);
+      updateChart(data.sentiment);
+    } catch (err) {
+      if (err.message.includes('fetch') || err.message.includes('Failed')) {
+        showError('Cannot connect to the Flask server. Make sure app.py is running on localhost:5000');
+      } else { showError(err.message); }
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '✦ Analyze Sentiment';
+    }
+  }
+
+  function showResult(data, review) {
+    const isPos = data.sentiment.toLowerCase().includes('pos');
+    document.getElementById('sentiment-badge').className = 'sentiment-badge ' + (isPos ? 'positive' : 'negative');
+    document.getElementById('result-emoji').textContent = isPos ? '😊' : '😞';
+    document.getElementById('result-label').textContent = isPos ? 'Positive' : 'Negative';
+    const bar = document.getElementById('conf-bar');
+    bar.className = 'conf-bar-fill ' + (isPos ? 'positive' : 'negative');
+    const pct = document.getElementById('conf-pct');
+    pct.className = 'conf-pct ' + (isPos ? 'positive' : 'negative');
+    const pctVal = data.confidence_percent || Math.round(data.confidence * 100) + '%';
+    pct.textContent = pctVal;
+    bar.style.width = '0%';
+    setTimeout(() => { bar.style.width = pctVal; }, 50);
+    document.getElementById('review-echo').textContent = '"' + (review.length > 180 ? review.slice(0, 180) + '…' : review) + '"';
+    const card = document.getElementById('result-card');
+    card.classList.add('visible');
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function updateChart(sentiment) {
+    const isPos = sentiment.toLowerCase().includes('pos');
+    if (isPos) posCount++; else negCount++;
+    document.getElementById('pos-count').textContent = posCount + ' Positive';
+    document.getElementById('neg-count').textContent = negCount + ' Negative';
+    document.getElementById('chart-empty').style.display = 'none';
+    const canvas = document.getElementById('myChart');
+    canvas.style.display = 'block';
+    if (chart) { chart.data.datasets[0].data = [posCount, negCount]; chart.update('active'); return; }
+    chart = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: ['Positive', 'Negative'],
+        datasets: [{
+          data: [posCount, negCount],
+          backgroundColor: ['rgba(0,229,160,0.85)', 'rgba(255,77,109,0.85)'],
+          borderColor: ['rgba(0,229,160,1)', 'rgba(255,77,109,1)'],
+          borderWidth: 2, hoverOffset: 8
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '68%',
+        plugins: {
+          legend: { position: 'right', labels: { color: 'rgba(240,238,255,0.7)', font: { family: 'DM Sans', size: 13 }, padding: 20, usePointStyle: true, pointStyleWidth: 10 } },
+          tooltip: {
+            backgroundColor: '#1a1a2e', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+            titleColor: '#f0eeff', bodyColor: 'rgba(240,238,255,0.7)', padding: 12,
+            callbacks: { label: ctx => ` ${ctx.parsed} review${ctx.parsed !== 1 ? 's' : ''} (${Math.round(ctx.parsed / (posCount + negCount) * 100)}%)` }
+          }
+        },
+        animation: { animateRotate: true, duration: 700 }
+      }
+    });
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('error-msg');
+    el.textContent = '⚠ ' + msg;
+    el.classList.add('visible');
+  }
+
+  function clearAll() {
+    document.getElementById('review-input').value = '';
+    document.getElementById('result-card').classList.remove('visible');
+    document.getElementById('error-msg').classList.remove('visible');
+    document.getElementById('review-input').focus();
+  }
+
+  document.getElementById('review-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) analyze();
+  });
+</script>
+</body>
+</html>
